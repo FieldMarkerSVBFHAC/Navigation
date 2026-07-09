@@ -1,0 +1,32 @@
+# PLACEHOLDER - fill in before this produces a meaningful position.
+#
+# node_id 106 (this rover's own PulsON P440, USB serial "106") is NOT an
+# anchor - it's the mobile tag doing the ranging. anchor_node_ids below are
+# the node IDs of the 2 fixed units forming the field, and anchor_x/anchor_y
+# their measured positions (meters) in your chosen field coordinate system
+# (e.g. one anchor = origin, the other along the +x axis).
+#
+# Find each anchor's node ID the same way this one was found: plug it in via
+# USB, `udevadm info -q property -n /dev/ttyACM0 | grep ID_SERIAL_SHORT`, or
+# query it live with RcmClient(...).get_config()['node_id'].
+#
+# IMPORTANT: 2 fixed anchors is mathematically ambiguous (mirrored position
+# across the anchor baseline) - see navigation/trilateration.py. Set
+# prefer_positive_side to match which side of the anchor-to-anchor line the
+# field actually is on (positive = to the left when walking from anchor 1
+# to anchor 2), or add a 3rd anchor for an unambiguous fix.
+
+uwb_ranging_node:
+  ros__parameters:
+    serial_port: "/dev/ttyACM1"
+    baud_rate: 115200
+    anchor_node_ids: [0, 0]  # TODO: replace with the 2 real anchor node IDs
+    poll_rate_hz: 5.0
+
+trilateration_node:
+  ros__parameters:
+    anchor_node_ids: [0, 0]  # TODO: same 2 anchor node IDs as above, same order
+    anchor_x: [0.0, 0.0]     # TODO: meters
+    anchor_y: [0.0, 0.0]     # TODO: meters
+    prefer_positive_side: true  # TODO: verify against a known position
+    update_rate_hz: 5.0
