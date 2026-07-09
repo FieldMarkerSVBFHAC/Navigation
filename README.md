@@ -1,10 +1,18 @@
 # Navigation
 
-FieldMarker rover module **04 Lokalisierung** + map building: UWB
-(PulsON P440, Time Domain/Humatics RCM ranging modules) trilateration for
-rover position, fused with the camera's point cloud (published by
-[Quality-Vision-and-Marking-System](https://github.com/FieldMarkerSVBFHAC/Quality-Vision-and-Marking-System))
-into a map. ROS2 Jazzy.
+FieldMarker rover module **04 Lokalisierung**: UWB (PulsON P440, Time
+Domain/Humatics RCM ranging modules) ranging and position estimation.
+ROS2 Jazzy.
+
+**Mapping itself now uses standard ROS SLAM** (RTAB-Map, RGBD, launched from
+[Quality-Vision-and-Marking-System](https://github.com/FieldMarkerSVBFHAC/Quality-Vision-and-Marking-System)'s
+`rtabmap_slam.launch.py`) rather than the hand-rolled point-cloud
+accumulation this package started with - RTAB-Map estimates the camera's
+own motion via visual odometry and does loop closure, which a custom
+fusion node would have had to reinvent. UWB's role is now: (a) an
+independent position estimate for cross-checking/future fusion, and (b) a
+way to place the 2 known anchors onto the SLAM map (see
+`record_anchor_position.py` below) - not the primary localization signal.
 
 Part of [FieldMarkerSVBFHAC](https://github.com/FieldMarkerSVBFHAC).
 
@@ -12,12 +20,17 @@ Part of [FieldMarkerSVBFHAC](https://github.com/FieldMarkerSVBFHAC).
 
 ```
 navigation/
-  uwb_rcm.py              RCM protocol client (framing + GET_CONFIG verified live on hardware)
-  uwb_ranging_node.py      Cycles range requests to each anchor, publishes uwb/range/<id>
-  trilateration.py         2-anchor bilateration (with side-ambiguity resolution) + 3-anchor trilateration
-  trilateration_node.py    uwb/range/* -> rover_pose (PoseStamped) + map->base_link tf
-  map_fusion_node.py       camera point cloud + tf -> accumulated map_points (PointCloud2)
-config/uwb_anchors.yaml   anchor node IDs + positions - PLACEHOLDERS, fill in before use
+  uwb_rcm.py                RCM protocol client (framing + GET_CONFIG verified live on hardware)
+  uwb_ranging_node.py        Cycles range requests to each anchor, publishes uwb/range/<id>
+  trilateration.py           2-anchor bilateration (with side-ambiguity resolution) + 3-anchor trilateration
+  trilateration_node.py      uwb/range/* -> rover_pose (PoseStamped). tf broadcast OFF by
+                             default now - RTAB-Map owns map->base_link, see below.
+  record_anchor_position.py  One-shot tool: stand the rover at an anchor, record SLAM's
+                             current position estimate as that anchor's map coordinate.
+  map_fusion_node.py         Superseded by RTAB-Map for the primary map - kept for
+                             reference/future use (e.g. fusing UWB as an extra SLAM
+                             constraint), not part of the default pipeline anymore.
+config/uwb_anchors.yaml     anchor node IDs + positions - PLACEHOLDERS, fill in before use
 launch/navigation.launch.py
 ```
 
@@ -31,38 +44,29 @@ module's node ID (106) straight out of the response payload.
 **Not yet verified:** `range_to()` (the actual ranging request/response) -
 transcribed from the vendor's official header with the same byte-order
 assumption that worked for GET_CONFIG, very likely correct, but untested
-against a second real anchor. The map fusion node is written to standard
-ROS2 APIs (tf2, tf2_sensor_msgs, sensor_msgs_py) but hasn't been run at all -
-ROS2/realsense-ros aren't installed on the NUC yet.
+against a second real anchor.
 
-## Known architecture gap: no heading
+## How to place the 2 UWB anchors on the map
 
-Your field has 2 fixed anchors + 1 mobile tag on the rover. That's enough
-for *position* (with a side-ambiguity resolved by `prefer_positive_side` in
-`config/uwb_anchors.yaml` - get it wrong and every position mirrors across
-the anchor baseline; add a 3rd anchor to remove the ambiguity entirely).
-It is **not** enough for *heading* - there's no way to know which way the
-rover is facing from 3 static ranging nodes alone. `trilateration_node`
-currently publishes identity orientation. This means the point cloud the
-camera contributes to the map will land in the right place but the wrong
-rotation, until a heading source is added (IMU, a second UWB tag spaced
-apart on the rover, or integrating wheel odometry from `motormove`).
-Treat the resulting map as positionally right, rotationally unreliable,
-until that's addressed.
+1. Bring up the camera + SLAM (`quality_vision`'s
+   `realsense_pointcloud.launch.py` then `rtabmap_slam.launch.py`) and
+   drive the rover around a bit so RTAB-Map has localized.
+2. Physically position the rover exactly at anchor 1's location, then run:
+   `ros2 run navigation record_anchor_position --anchor-id <its node ID>`
+3. Repeat at anchor 2.
+4. Copy the printed/recorded x/y values into `config/uwb_anchors.yaml`'s
+   `anchor_x` / `anchor_y` (matching order with `anchor_node_ids`).
 
-## Setup still needed
+## Known gap: no heading from UWB alone
 
-1. Find the 2 anchors' node IDs and physical positions, fill them into
-   `config/uwb_anchors.yaml` (see the comments there).
-2. Verify `prefer_positive_side` against a known rover position - if
-   everything comes out mirrored, flip it.
-3. Add a static transform (`tf2_ros static_transform_publisher` or a URDF)
-   for the camera's physical offset from `base_link` - `map_fusion_node`
-   needs a `map -> <camera frame>` path to exist in tf, which right now
-   only has `map -> base_link` from `trilateration_node`.
-4. Confirm `map_fusion_node`'s `input_cloud_topic` matches whatever
-   `quality_vision`'s RealSense launch actually publishes (default assumes
-   the realsense-ros default topic name).
+2 fixed anchors + 1 mobile tag gives *position* (with a side-ambiguity
+resolved by `prefer_positive_side` - get it wrong and every position
+mirrors across the anchor baseline; a 3rd anchor would remove the
+ambiguity entirely, per your instruction this is deferred for now). It's
+not enough for *heading* on its own - not an issue for the current
+RTAB-Map-based mapping (which gets its own pose from visual odometry
+instead), but relevant if UWB position is ever fused in as an additional
+SLAM constraint later.
 
 ## License
 

@@ -38,11 +38,17 @@ class TrilaterationNode(Node):
         self.declare_parameter('anchor_y', [0.0, 0.0])
         self.declare_parameter('prefer_positive_side', True)
         self.declare_parameter('update_rate_hz', 5.0)
+        # Off by default: rtabmap_slam.launch.py (quality_vision) now owns
+        # map -> base_link via its own visual odometry. Only enable this if
+        # you're running UWB-only, without SLAM - two nodes both publishing
+        # the same transform is invalid and one will silently "win" per-tick.
+        self.declare_parameter('publish_tf', False)
 
         anchor_ids = self.get_parameter('anchor_node_ids').value
         anchor_x = self.get_parameter('anchor_x').value
         anchor_y = self.get_parameter('anchor_y').value
         self._prefer_positive_side = self.get_parameter('prefer_positive_side').value
+        self._publish_tf = self.get_parameter('publish_tf').value
 
         if len(anchor_ids) not in (2, 3) or 0 in anchor_ids:
             self.get_logger().warn(
@@ -112,14 +118,15 @@ class TrilaterationNode(Node):
         pose.pose.orientation.w = 1.0  # heading not observable from UWB alone
         self._pose_pub.publish(pose)
 
-        transform = TransformStamped()
-        transform.header.stamp = stamp
-        transform.header.frame_id = 'map'
-        transform.child_frame_id = 'base_link'
-        transform.transform.translation.x = x
-        transform.transform.translation.y = y
-        transform.transform.rotation.w = 1.0
-        self._tf_broadcaster.sendTransform(transform)
+        if self._publish_tf:
+            transform = TransformStamped()
+            transform.header.stamp = stamp
+            transform.header.frame_id = 'map'
+            transform.child_frame_id = 'base_link'
+            transform.transform.translation.x = x
+            transform.transform.translation.y = y
+            transform.transform.rotation.w = 1.0
+            self._tf_broadcaster.sendTransform(transform)
 
 
 def main(args=None):

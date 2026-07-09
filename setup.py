@@ -27,6 +27,7 @@ setup(
             'uwb_ranging_node = navigation.uwb_ranging_node:main',
             'trilateration_node = navigation.trilateration_node:main',
             'map_fusion_node = navigation.map_fusion_node:main',
+            'record_anchor_position = navigation.record_anchor_position:main',
         ],
     },
 )
