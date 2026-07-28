@@ -16,6 +16,16 @@ way to place the 2 known anchors onto the SLAM map (see
 
 Part of [FieldMarkerSVBFHAC](https://github.com/FieldMarkerSVBFHAC).
 
+## Final vision
+
+Reliable autonomous positioning (SLAM as primary, UWB for anchor placement
+and future cross-checking) feeding a path-follower that
+[Geometrie-Control-Software](https://github.com/FieldMarkerSVBFHAC/Geometrie-Control-Software)'s
+drawn/recorded field paths can be sent to - "drive this path" doesn't exist
+here yet (today this package only does live SLAM + anchor recording, no
+path following), see TODO. That's also the entry point the planned "leave
+your rest area and mark this field" command would call into.
+
 ## What's here
 
 ```
@@ -67,6 +77,23 @@ not enough for *heading* on its own - not an issue for the current
 RTAB-Map-based mapping (which gets its own pose from visual odometry
 instead), but relevant if UWB position is ever fused in as an additional
 SLAM constraint later.
+
+## TODO
+
+- [ ] Verify `range_to()` against a second real anchor - transcribed from
+      the vendor header, same byte-order assumption that worked for
+      `GET_CONFIG`, but untested.
+- [ ] Record both UWB anchors' positions on the SLAM map (see steps above) -
+      `config/uwb_anchors.yaml` still has placeholders.
+- [ ] Build the actual "drive this path" entry point - needed by
+      [Geometrie-Control-Software](https://github.com/FieldMarkerSVBFHAC/Geometrie-Control-Software)'s
+      planned flow and doesn't exist anywhere yet.
+- [ ] Heading-from-UWB-alone gap (see above) - only matters once/if UWB
+      position gets fused into SLAM as an extra constraint; not blocking
+      today's RTAB-Map-only pipeline.
+- [ ] `prefer_positive_side` needs verifying against a known rover position
+      before trusting UWB position for anything - wrong setting mirrors
+      every reported position across the anchor baseline.
 
 ## License
 
